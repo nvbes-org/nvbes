@@ -12,7 +12,10 @@ La V1 sert exclusivement de service d'identité et de compte pour les développe
   - Création de compte, Connexion et maintien de session, le tout en **OAuth 2** (PKCE, RFC 6749) ;
   - Gestion des consentements (scopes et autorisations accordées par le développeur) ;
   - Profil utilisateur et sessions actives.
-- **Un site web monolithique** (`apps/identity-web` / `apps/account-web` unifiés) :
+- **Un worker unique** (`apps/worker`) : migrations, emails Identity et
+  rétention RGPD, en Scaleway Container (`serve`) ou Scaleway Job (`run <task>`).
+- **Un site web dev-first** (`apps/identity-web` et `apps/account-web`,
+  unification prévue) :
   - Page de création de compte & connexion en OAuth 2 ;
   - Écran de validation du consentement OAuth 2 ;
   - Page de profil développeur (informations personnelles, sessions) ;
@@ -22,7 +25,8 @@ La V1 sert exclusivement de service d'identité et de compte pour les développe
   2. **Migration vers l'Open Source auto-géré** : Chaque brique est conçue pour permettre une migration transparente vers des solutions open-source (OSS) auto-hébergées dans le futur (PostgreSQL natif, Nginx/Caddy, zéro lock-in propriétaire).
 - **Périmètre gelé / hors V1 immédiate** :
   - ❌ Pas de **Billing (Stripe)** pour l'instant (activé avec le cloud payant) ;
-  - ❌ Pas de **Trust/Risk engine** ni de workers asynchrones complexes distribués ;
+  - ❌ Pas de **Trust/Risk engine** ni de workers distribués : l'API reste
+    strictement serverless et un seul binaire `apps/worker` exécute les tâches ;
   - ❌ Pas de **front-end marketing** ni de gestion multi-tenant d'organisations complexes ;
   - ❌ **Souveraineté et conformité avancée non exigées en V1** (anticipées dans les abstractions sans complexité prématurée) ;
 - **Plafond FinOps** : Coût récurrent d'infrastructure strictement plafonné à **30 EUR TTC par mois** (cible opérationnelle à 20 EUR).
@@ -34,17 +38,32 @@ de vérité produit. La [roadmap](docs/roadmap.md) définit les jalons d'exécut
 
 ## État du monorepo
 
-Le dépôt est orchestré avec pnpm workspaces, Cargo workspace et Nx. Le socle applicatif est structuré en **Monolithe Modulaire HTTP serverless** (`apps/api`) et **Worker d'arrière-plan centralisé** (`apps/worker`), complété par les interfaces web hébergées (`identity-web`, `account-web`).
+Le dépôt est orchestré avec pnpm workspaces, Cargo workspace et Nx. Le socle
+applicatif est un **Monolithe Modulaire HTTP serverless** (`apps/api`) et un
+**worker unique** (`apps/worker`), complétés par les interfaces web hébergées
+(`identity-web`, `account-web`). Voir
+[ADR 0013](docs/adr/0013-modular-monolith-api-and-unified-worker.md).
+
+| Runtime        | Rôle                                                                 |
+| -------------- | -------------------------------------------------------------------- |
+| `api`          | Identity (OAuth 2.0/OIDC, PKCE, sessions, MFA, récupération) et Account (profil, consentements légaux, RGPD). Aucune tâche de fond, aucune migration. |
+| `worker`       | `run migrate`, `identity-emails`, `privacy-retention`, `rotate-mfa-key`. |
+| `identity-web` | Connexion hébergée, inscription, consentement OAuth, MFA, récupération. |
+| `account-web`  | Profil, sessions actives, consentements, export et clôture RGPD.     |
+
+Une seule base PostgreSQL, un schéma par domaine (`identity`, `account`).
+Billing, Trust/Risk, Region, Platform et Consent sont archivés et ne sont plus
+compilés.
 
 ```text
 nvbes/
 ├── apps/
 │   ├── api/                  # API Monolithe Modulaire HTTP serverless (Axum)
 │   ├── worker/               # Worker unique : serve (Container) ou run <task> (Job)
-│   ├── account-web/          # Interface web Compte & Équipes (React/Vite)
-│   └── identity-web/         # Interface web Authentification & Sessions (React/Vite)
+│   ├── account-web/          # Interface web Compte : profil, sessions, RGPD
+│   └── identity-web/         # Interface web Authentification : login, consentement
 ├── libs/
-│   ├── rust/                 # Domaines (identity, account), SDK, email et primitives
+│   ├── rust/                 # Domaines (identity, account), SDK, DPoP, email, primitives
 │   └── ts/                   # SDKs, clients et runtime web réutilisables
 ├── contracts/                # OpenAPI, Protobuf, événements et GraphQL
 ├── infrastructure/           # IaC OpenTofu/Terraform et contrat FinOps
@@ -53,8 +72,9 @@ nvbes/
 └── archive/                  # Services historiques et prototypes archivés
 ```
 
-Les applications Account, Cloud, Developer, Enterprise et Backoffice archivées
-servent d'inventaire et de preuve historique. Toute réintroduction doit respecter
+Les applications et crates archivées (anciens microservices Identity, Account,
+Billing, Email, Trust/Risk, Cloud, Developer, Enterprise et Backoffice) servent
+d'inventaire et de preuve historique. Toute réintroduction doit respecter
 la direction V1 et faire l'objet d'une conception propre ; l'archive n'est pas
 une base de production implicite.
 
@@ -63,10 +83,10 @@ une base de production implicite.
 | Domaine         | Technologies                                        |
 | --------------- | --------------------------------------------------- |
 | Backend         | Rust, Axum, SQLx, Tokio, PostgreSQL                 |
-| Frontend et SDK | TypeScript, React, Vite, TanStack, Effect           |
-| Monorepo        | pnpm workspaces, Cargo workspace, Nx                |
+| Frontend et SDK | TypeScript, React 19, Vite+, TanStack Router, shadcn/ui |
+| Monorepo        | pnpm workspaces, Cargo workspace, Nx, Lefthook      |
 | Identity        | OAuth2/OIDC, DPoP, WebAuthn, PKCE                   |
-| Infrastructure  | Scaleway serverless, Cloudflare, OpenTofu/Terraform |
+| Infrastructure  | Scaleway Containers/Jobs, Cloudflare Pages, OpenTofu |
 | Observabilité   | OpenTelemetry, Grafana Cloud, Sentry                |
 
 ## Démarrage
@@ -77,17 +97,17 @@ Prérequis : Node.js 24+, pnpm 11+, Rust stable, Docker Compose et OpenTofu.
 pnpm install
 pnpm env:sync
 pnpm env:check
-pnpm dev              # Lance l'infrastructure locale, l'API et le Worker
+pnpm dev              # Infrastructure locale, migrations, API et worker
 ```
 
 Commandes principales :
 
 ```bash
 pnpm dev:api          # API Monolithique Modulaire (Axum, port 8080)
-pnpm dev:worker       # Worker : migrations puis serve (port 8081)
-pnpm dev:identity-web # Interface web Identity (Vite)
-pnpm dev:account-web  # Interface web Account (Vite)
-pnpm dev:infra        # Conteneurs d'infrastructure locale (PostgreSQL, Mailpit)
+pnpm dev:worker       # Worker : run migrate puis serve (port 8081)
+pnpm dev:identity-web # Interface web Identity (Vite, port 4200)
+pnpm dev:account-web  # Interface web Account (Vite, port 4201)
+pnpm dev:infra        # Infrastructure locale (PostgreSQL, Mailpit, SeaweedFS)
 pnpm check            # Gates complets, dont FinOps
 pnpm check:finops     # Budget et plafonds serverless
 pnpm lint             # Lint web et Rust
@@ -115,6 +135,8 @@ pnpm agent:doctor     # Cohérence des instructions agents
 - [Conception FinOps et Platform Operations](docs/superpowers/specs/2026-08-25-nvbes-v1-finops-platform-operations-design.md)
 - [Registre d'exécution FinOps](docs/superpowers/plans/2026-08-25-nvbes-v1-finops-foundation.md)
 - [Architecture technique](docs/architecture/technical-architecture.md)
+- [ADR 0013 — Monolithe modulaire et worker unique](docs/adr/0013-modular-monolith-api-and-unified-worker.md)
+- [README de l'API](apps/api/README.md) et [README du worker](apps/worker/README.md)
 - [Infrastructure et DevOps](docs/architecture/infrastructure-devops.md)
 - [Runbooks d'incidents](docs/operations/incident-runbooks.md)
 - [Runbook opérateur solo](docs/operations/platform-operations-manual-runbook.md)

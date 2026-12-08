@@ -2,10 +2,11 @@
 
 ## Statut et périmètre
 
-Ces runbooks s'appliquent d'abord au socle Identity, Account, Billing, Email,
-Trust/Risk et Platform Operations. Les sections Object Storage, bucket public,
-upload/download et beta Drive sont conservées pour un futur produit et ne
-constituent pas des prérequis V1 actifs.
+Ces runbooks s'appliquent au socle actif : l'API (Identity et Account) et le
+worker unique (emails, rétention RGPD, migrations). Billing et Trust/Risk sont
+archivés. Les sections Object Storage, bucket public, upload/download et beta
+Drive sont conservées pour un futur produit et ne constituent pas des
+prérequis V1 actifs.
 
 Un seul opérateur assure actuellement la réponse. Les actions sont manuelles,
 motivées et auditées ; une automatisation n'est ajoutée qu'après besoin mesuré
@@ -17,7 +18,7 @@ et preuve de compatibilité avec le budget global. Voir la
 Severites:
 
 - `SEV1`: fuite de donnees, bucket public, corruption/perte donnees, indisponibilite majeure.
-- `SEV2`: parcours critique indisponible, migration staging cassee, billing webhook bloque, worker RGPD bloque.
+- `SEV2`: parcours critique indisponible, migration staging cassee, emails de sécurité bloqués, worker RGPD bloque.
 - `SEV3`: degradation limitee, alerte non critique, bug avec contournement.
 
 Pour chaque incident:
@@ -128,29 +129,6 @@ Validation:
 - objet direct impossible sans URL signee valide;
 - nouvelles URLs signees courtes fonctionnent.
 
-## Billing Webhook Failure
-
-Signaux:
-
-- `billing_webhook_events.status = failed`;
-- Stripe retries;
-- droits produit incoherents;
-- checkout complete mais subscription non projetee.
-
-Actions:
-
-- Verifier `NVBES_STRIPE_WEBHOOK_SECRET`.
-- Verifier horodatage/signature.
-- Identifier `provider_event_id`.
-- Rejouer uniquement si idempotence confirmee.
-- Ne pas modifier manuellement plan/quota sans audit.
-
-Validation:
-
-- webhook passe `processed`;
-- subscription interne a jour;
-- audit `billing.updated` present.
-
 ## Public API Network Risk
 
 Signaux:
@@ -183,47 +161,48 @@ Validation:
 
 Signaux:
 
-- `Account worker heartbeat stale`;
-- `Account worker queue is stale`;
-- `up{job="account-worker"} == 0`;
-- hausse de `worker_queue_jobs_total` avec `outcome=~"retry_scheduled|dead_letter"`.
+- `/health/ready` du worker en erreur, ou conteneur `serve` arrêté ;
+- logs `worker task failed` répétés pour une même `task` ;
+- Scaleway Job `run <task>` terminé avec un code de sortie non nul ;
+- emails de sécurité ou de récupération non reçus.
 
 Actions:
 
-- Verifier le statut du worker, puis ses logs correles par `trace_id` et `job.type`.
-- Inspecter `worker_queue_depth` et `worker_queue_oldest_age_seconds` par queue et statut.
-- Verifier PostgreSQL et Redis avant de redemarrer le worker.
-- Identifier la cause du dernier echec avant tout reenqueuing.
-- Reenqueuer une dead letter seulement avec la meme cle d'idempotence et apres correction.
+- Verifier le statut du conteneur worker, puis ses logs filtrés par `task`.
+- Verifier `NVBES_WORKER_TASKS`, `DATABASE_URL` et que
+  `NVBES_IDENTITY_MFA_ENCRYPTION_KEY` est identique à celle de l'API.
+- Verifier PostgreSQL et le fournisseur email (Scaleway TEM ou SMTP) avant de
+  redemarrer le worker.
+- Identifier la cause du dernier echec avant toute relance.
+- Rejouer un lot isolé avec `nvbes-worker run <task>` (Scaleway Job) ; la
+  sortie JSON résume ce qui a été traité.
 
 Validation:
 
-- `up{job="account-worker"} == 1`;
-- le heartbeat a moins de sept minutes;
-- l'age de la plus vieille entree diminue jusqu'a zero;
-- les nouveaux jobs terminent avec `outcome="success"`;
+- `/health/ready` répond 200 ;
+- les logs `worker task completed` reprennent pour chaque tâche active ;
+- la file d'emails ou de demandes RGPD en attente diminue jusqu'à zéro ;
 - aucun doublon metier n'a ete cree.
 
 ## Jobs RGPD Bloques
 
 Signaux:
 
-- jobs `privacy.*` en `failed` ou `dead_letter`;
-- demande RGPD reste `queued` ou `processing`;
-- alerte jobs critiques.
+- export ou clôture reste `pending` ou `processing` au-delà de son échéance ;
+- échecs répétés de la tâche `privacy-retention`.
 
 Actions:
 
-- Inspecter la queue Redis `privacy.*` et `privacy_requests`.
-- Relancer worker `worker run-once` en staging si le bug est transitoire.
-- Corriger puis reenqueuer avec meme idempotency key si possible.
+- Inspecter `account.account_exports` et `account.account_closures`.
+- Relancer `nvbes-worker run privacy-retention` en staging si le bug est
+  transitoire.
+- Corriger, puis relancer le lot ; la tâche reprend les demandes échues.
 - Si deadline RGPD menacee, escalader security/privacy owner.
 
 Validation:
 
-- job `succeeded`;
-- privacy request `completed` ou `rejected` avec raison documentee;
-- audit workspace/user present.
+- export `completed` (ou `expired`) et clôture `completed`, avec trace dans
+  `account.account_audit_events`;
 
 ## Migration Staging Echouee
 

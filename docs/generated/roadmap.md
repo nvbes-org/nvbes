@@ -27,6 +27,18 @@ pour les développeurs utilisant les outils open-source Nvbes, avec :
 
 ## Jalons d'Exécution V1
 
+### État au 2026-12-08
+
+- **Socle runtime livré** : API serverless (Identity + Account) et worker
+  unique `serve`/`run <task>` ([ADR 0013](adr/0013-modular-monolith-api-and-unified-worker.md)) ;
+  services frozen archivés (Billing, Trust/Risk, Region, Platform, Consent).
+- **Jalon 1** : OAuth 2.0 + PKCE, sessions liées à l'environnement, MFA,
+  récupération, consentements, profil et RGPD sont servis par l'API ; la
+  validation end-to-end du cycle complet reste le critère de sortie.
+- **Jalon 2** : `identity-web` et `account-web` fonctionnent séparément ;
+  l'unification en un seul site reste à faire.
+- **Jalon 3** : non démarré.
+
 ### Jalon 1 — Cœur API Monolithique (OAuth 2, Sessions & Consentement)
 
 - **Auth & Sessions** : Inscription, connexion, hachage sécurisé (Argon2),
@@ -83,8 +95,9 @@ ultérieures :
    du Cloud pour financer l'écosystème open-source.
 2. **Trust/Risk Engine dédié** : Implémentation différée tant que les volumes
    d'abus ne justifient pas un composant d'analyse autonome.
-3. **Workers asynchrones distribués** : Les tâches de fond légères restent
-   traitées dans le binaire API unique.
+3. **Workers asynchrones distribués** : L'API reste strictement serverless ;
+   les tâches de fond (migrations, emails, rétention RGPD) passent par le seul
+   binaire `apps/worker`, en Scaleway Container (`serve`) ou Job (`run <task>`).
 4. **Gestion d'équipes et gouvernance B2B/Enterprise** : Reportées après
    l'adoption du socle par les premiers développeurs.
 5. **Front-end marketing / vitrine** : Sera conçu lors de la promotion publique

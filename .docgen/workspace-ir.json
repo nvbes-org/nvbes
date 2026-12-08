@@ -1,5 +1,5 @@
 {
-  "extractedAt": "2026-11-22T02:53:20.406Z",
+  "extractedAt": "2026-12-08T02:14:30.519Z",
   "monorepo": {
     "totalProjects": 73,
     "totalTsPackages": 24,
@@ -321,6 +321,42 @@
       "sourceRoot": "archive/libs/rust/adapters/analytics-posthog"
     },
     {
+      "name": "audit",
+      "projectType": "library",
+      "root": "archive/libs/rust/audit",
+      "tags": [
+        "scope:oss",
+        "type:lib",
+        "domain:shared",
+        "layer:core"
+      ],
+      "sourceRoot": "libs/rust/audit/src"
+    },
+    {
+      "name": "billing",
+      "projectType": "library",
+      "root": "archive/libs/rust/billing",
+      "tags": [
+        "scope:oss",
+        "type:lib",
+        "domain:shared",
+        "layer:core"
+      ],
+      "sourceRoot": "libs/rust/billing/src"
+    },
+    {
+      "name": "billing-service",
+      "projectType": "library",
+      "root": "archive/libs/rust/billing-service",
+      "tags": [
+        "scope:platform",
+        "type:lib",
+        "domain:billing",
+        "layer:domain"
+      ],
+      "sourceRoot": "libs/rust/billing-service/src"
+    },
+    {
       "name": "identity-sdk-backend",
       "projectType": "library",
       "root": "archive/libs/rust/identity-sdk-backend",
@@ -331,6 +367,18 @@
         "layer:sdk"
       ],
       "sourceRoot": "libs/rust/identity-sdk-backend/src"
+    },
+    {
+      "name": "platform",
+      "projectType": "library",
+      "root": "archive/libs/rust/platform",
+      "tags": [
+        "scope:oss",
+        "type:lib",
+        "domain:shared",
+        "layer:core"
+      ],
+      "sourceRoot": "libs/rust/platform/src"
     },
     {
       "name": "ports",
@@ -355,6 +403,18 @@
         "layer:core"
       ],
       "sourceRoot": "libs/rust/tenancy/src"
+    },
+    {
+      "name": "trust-risk",
+      "projectType": "library",
+      "root": "archive/libs/rust/trust-risk",
+      "tags": [
+        "scope:oss",
+        "type:lib",
+        "domain:trust-risk",
+        "layer:sdk"
+      ],
+      "sourceRoot": "libs/rust/trust-risk/src"
     },
     {
       "name": "account-client",
@@ -621,42 +681,6 @@
       "sourceRoot": "libs/rust/adapters/email-scaleway"
     },
     {
-      "name": "audit",
-      "projectType": "library",
-      "root": "libs/rust/audit",
-      "tags": [
-        "scope:oss",
-        "type:lib",
-        "domain:shared",
-        "layer:core"
-      ],
-      "sourceRoot": "libs/rust/audit/src"
-    },
-    {
-      "name": "billing",
-      "projectType": "library",
-      "root": "libs/rust/billing",
-      "tags": [
-        "scope:oss",
-        "type:lib",
-        "domain:shared",
-        "layer:core"
-      ],
-      "sourceRoot": "libs/rust/billing/src"
-    },
-    {
-      "name": "billing-service",
-      "projectType": "library",
-      "root": "libs/rust/billing-service",
-      "tags": [
-        "scope:platform",
-        "type:lib",
-        "domain:billing",
-        "layer:domain"
-      ],
-      "sourceRoot": "libs/rust/billing-service/src"
-    },
-    {
       "name": "core",
       "projectType": "library",
       "root": "libs/rust/core",
@@ -715,30 +739,6 @@
         "layer:core"
       ],
       "sourceRoot": "libs/rust/observability/src"
-    },
-    {
-      "name": "platform",
-      "projectType": "library",
-      "root": "libs/rust/platform",
-      "tags": [
-        "scope:oss",
-        "type:lib",
-        "domain:shared",
-        "layer:core"
-      ],
-      "sourceRoot": "libs/rust/platform/src"
-    },
-    {
-      "name": "trust-risk",
-      "projectType": "library",
-      "root": "libs/rust/trust-risk",
-      "tags": [
-        "scope:oss",
-        "type:lib",
-        "domain:trust-risk",
-        "layer:sdk"
-      ],
-      "sourceRoot": "libs/rust/trust-risk/src"
     },
     {
       "name": "account-sdk-core",
@@ -890,7 +890,6 @@
         "radix-ui",
         "react",
         "react-dom",
-        "shadcn",
         "tw-animate-css"
       ],
       "devDependencies": [
@@ -900,6 +899,7 @@
         "@types/react-dom",
         "@vitejs/plugin-react",
         "jsdom",
+        "shadcn",
         "tailwindcss",
         "typescript",
         "vite-plus"
@@ -932,7 +932,6 @@
         "radix-ui",
         "react",
         "react-dom",
-        "shadcn",
         "tw-animate-css"
       ],
       "devDependencies": [
@@ -945,6 +944,7 @@
         "@vitejs/plugin-react",
         "jsdom",
         "playwright",
+        "shadcn",
         "tailwindcss",
         "typescript",
         "vite-plus"
@@ -1726,9 +1726,8 @@
       "isLib": false,
       "internalDependencies": [
         "nvbes-account-service",
-        "nvbes-billing-service",
-        "nvbes-consent",
         "nvbes-core",
+        "nvbes-identity-sdk",
         "nvbes-identity-service",
         "nvbes-observability",
         "tower",
@@ -1743,8 +1742,8 @@
       "isLib": false,
       "internalDependencies": [
         "nvbes-account-service",
-        "nvbes-billing-service",
         "nvbes-core",
+        "nvbes-identity-service",
         "nvbes-email",
         "nvbes-email-scaleway",
         "nvbes-observability"
@@ -1984,6 +1983,54 @@
       ]
     },
     {
+      "name": "nvbes-audit",
+      "version": "0.1.0",
+      "path": "archive/libs/rust/audit",
+      "isApp": false,
+      "isLib": false,
+      "internalDependencies": []
+    },
+    {
+      "name": "nvbes-billing",
+      "version": "0.23.41",
+      "path": "archive/libs/rust/billing",
+      "isApp": false,
+      "isLib": false,
+      "internalDependencies": [
+        "nvbes-core",
+        "nvbes-audit",
+        "nvbes-region",
+        "tonic"
+      ]
+    },
+    {
+      "name": "nvbes-billing-service",
+      "version": "10.3.0",
+      "path": "archive/libs/rust/billing-service",
+      "isApp": false,
+      "isLib": false,
+      "internalDependencies": [
+        "nvbes-billing",
+        "nvbes-core",
+        "nvbes-identity-sdk",
+        "nvbes-dpop",
+        "nvbes-email",
+        "nvbes-observability"
+      ]
+    },
+    {
+      "name": "nvbes-consent",
+      "version": "0.1.0",
+      "path": "archive/libs/rust/consent",
+      "isApp": false,
+      "isLib": false,
+      "internalDependencies": [
+        "nvbes-audit",
+        "nvbes-core",
+        "axum"
+      ]
+    },
+    {
       "name": "nvbes-dpop",
       "version": "11",
       "path": "archive/libs/rust/dpop",
@@ -2011,6 +2058,14 @@
         "rand",
         "tokio"
       ]
+    },
+    {
+      "name": "nvbes-platform",
+      "version": "10.3.0",
+      "path": "archive/libs/rust/platform",
+      "isApp": false,
+      "isLib": false,
+      "internalDependencies": []
     },
     {
       "name": "nvbes-ports",
@@ -2089,6 +2144,14 @@
       "internalDependencies": []
     },
     {
+      "name": "nvbes-region",
+      "version": "0.1.0",
+      "path": "archive/libs/rust/region",
+      "isApp": false,
+      "isLib": false,
+      "internalDependencies": []
+    },
+    {
       "name": "nvbes-scan",
       "version": "0.1.0",
       "path": "archive/libs/rust/scan",
@@ -2117,6 +2180,16 @@
       ]
     },
     {
+      "name": "nvbes-trust-risk",
+      "version": "0.23.41",
+      "path": "archive/libs/rust/trust-risk",
+      "isApp": false,
+      "isLib": false,
+      "internalDependencies": [
+        "tonic"
+      ]
+    },
+    {
       "name": "nvbes-security-fuzz",
       "version": "0.0.0",
       "path": "archive/tools/dpop-fuzz",
@@ -2133,8 +2206,7 @@
       "isApp": false,
       "isLib": false,
       "internalDependencies": [
-        "nvbes-core",
-        "nvbes-billing"
+        "nvbes-core"
       ]
     },
     {
@@ -2159,54 +2231,6 @@
       "internalDependencies": [
         "nvbes-core",
         "nvbes-email"
-      ]
-    },
-    {
-      "name": "nvbes-audit",
-      "version": "0.1.0",
-      "path": "libs/rust/audit",
-      "isApp": false,
-      "isLib": true,
-      "internalDependencies": []
-    },
-    {
-      "name": "nvbes-billing",
-      "version": "0.23.41",
-      "path": "libs/rust/billing",
-      "isApp": false,
-      "isLib": true,
-      "internalDependencies": [
-        "nvbes-core",
-        "nvbes-audit",
-        "nvbes-region",
-        "tonic"
-      ]
-    },
-    {
-      "name": "nvbes-billing-service",
-      "version": "10.3.0",
-      "path": "libs/rust/billing-service",
-      "isApp": false,
-      "isLib": true,
-      "internalDependencies": [
-        "nvbes-billing",
-        "nvbes-core",
-        "nvbes-identity-sdk",
-        "nvbes-dpop",
-        "nvbes-email",
-        "nvbes-observability"
-      ]
-    },
-    {
-      "name": "nvbes-consent",
-      "version": "0.1.0",
-      "path": "libs/rust/consent",
-      "isApp": false,
-      "isLib": true,
-      "internalDependencies": [
-        "nvbes-audit",
-        "nvbes-core",
-        "axum"
       ]
     },
     {
@@ -2254,7 +2278,6 @@
         "nvbes-core",
         "nvbes-dpop",
         "nvbes-email",
-        "nvbes-observability",
         "webauthn-rs"
       ]
     },
@@ -2265,6 +2288,7 @@
       "isApp": false,
       "isLib": true,
       "internalDependencies": [
+        "async-trait",
         "reqwest",
         "serde",
         "serde_json",
@@ -2293,40 +2317,12 @@
       ]
     },
     {
-      "name": "nvbes-platform",
-      "version": "10.3.0",
-      "path": "libs/rust/platform",
-      "isApp": false,
-      "isLib": true,
-      "internalDependencies": []
-    },
-    {
-      "name": "nvbes-region",
-      "version": "0.1.0",
-      "path": "libs/rust/region",
-      "isApp": false,
-      "isLib": true,
-      "internalDependencies": []
-    },
-    {
       "name": "nvbes-test-utils",
       "version": "0.1.0",
       "path": "libs/rust/test-utils",
       "isApp": false,
       "isLib": true,
-      "internalDependencies": [
-        "nvbes-trust-risk"
-      ]
-    },
-    {
-      "name": "nvbes-trust-risk",
-      "version": "0.23.41",
-      "path": "libs/rust/trust-risk",
-      "isApp": false,
-      "isLib": true,
-      "internalDependencies": [
-        "tonic"
-      ]
+      "internalDependencies": []
     },
     {
       "name": "xmlsec",
@@ -6112,8 +6108,8 @@
       "filePath": "libs/ts/account-sdk-core/openapi.json",
       "title": "nvbes Account Service",
       "version": "0.1.0",
-      "description": "Resource server for Account profiles, preferences, legal acceptances, teams and privacy lifecycle",
-      "endpointsCount": 22,
+      "description": "Resource server for Account profiles, preferences, legal acceptances and privacy lifecycle",
+      "endpointsCount": 15,
       "endpoints": [
         {
           "path": "/api/v1/profile",
@@ -6308,162 +6304,6 @@
             "401",
             "403",
             "404"
-          ]
-        },
-        {
-          "path": "/api/v1/teams",
-          "method": "GET",
-          "summary": "listAccountTeams",
-          "operationId": "listAccountTeams",
-          "tags": [
-            "teams"
-          ],
-          "security": [
-            {
-              "identityBearer": [
-                "account:read"
-              ]
-            }
-          ],
-          "responses": [
-            "200",
-            "401",
-            "403"
-          ]
-        },
-        {
-          "path": "/api/v1/teams",
-          "method": "POST",
-          "summary": "createAccountTeam",
-          "operationId": "createAccountTeam",
-          "tags": [
-            "teams"
-          ],
-          "security": [
-            {
-              "identityBearer": [
-                "account:write"
-              ]
-            }
-          ],
-          "responses": [
-            "201",
-            "400",
-            "401",
-            "403"
-          ]
-        },
-        {
-          "path": "/api/v1/teams/join",
-          "method": "POST",
-          "summary": "joinAccountTeam",
-          "operationId": "joinAccountTeam",
-          "tags": [
-            "teams"
-          ],
-          "security": [
-            {
-              "identityBearer": [
-                "account:write"
-              ]
-            }
-          ],
-          "responses": [
-            "200",
-            "401",
-            "403",
-            "404"
-          ]
-        },
-        {
-          "path": "/api/v1/teams/{teamId}",
-          "method": "GET",
-          "summary": "getAccountTeam",
-          "operationId": "getAccountTeam",
-          "tags": [
-            "teams"
-          ],
-          "security": [
-            {
-              "identityBearer": [
-                "account:read"
-              ]
-            }
-          ],
-          "responses": [
-            "200",
-            "401",
-            "403",
-            "404"
-          ]
-        },
-        {
-          "path": "/api/v1/teams/{teamId}/members",
-          "method": "GET",
-          "summary": "listAccountTeamMembers",
-          "operationId": "listAccountTeamMembers",
-          "tags": [
-            "teams"
-          ],
-          "security": [
-            {
-              "identityBearer": [
-                "account:read"
-              ]
-            }
-          ],
-          "responses": [
-            "200",
-            "401",
-            "403",
-            "404"
-          ]
-        },
-        {
-          "path": "/api/v1/teams/{teamId}/members/{principalId}",
-          "method": "DELETE",
-          "summary": "removeAccountTeamMember",
-          "operationId": "removeAccountTeamMember",
-          "tags": [
-            "teams"
-          ],
-          "security": [
-            {
-              "identityBearer": [
-                "account:write"
-              ]
-            }
-          ],
-          "responses": [
-            "204",
-            "400",
-            "401",
-            "403",
-            "404",
-            "409"
-          ]
-        },
-        {
-          "path": "/api/v1/teams/{teamId}/leave",
-          "method": "POST",
-          "summary": "leaveAccountTeam",
-          "operationId": "leaveAccountTeam",
-          "tags": [
-            "teams"
-          ],
-          "security": [
-            {
-              "identityBearer": [
-                "account:write"
-              ]
-            }
-          ],
-          "responses": [
-            "204",
-            "401",
-            "403",
-            "404",
-            "409"
           ]
         },
         {

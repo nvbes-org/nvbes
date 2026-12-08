@@ -40,3 +40,28 @@ Nous adoptons une architecture en **Monolithe Modulaire Serverless** :
 
 ### Négatives / Risques
 - Nécessite une migration méthodique par étapes pour extraire les crates de domaine sans régression sur les suites de tests existantes.
+
+## Amendement — 2026-11-25 : implémentation livrée
+
+La décision est appliquée avec un périmètre plus étroit que celui décrit
+ci-dessus, conformément au gel de Billing et de Trust/Risk en V1 :
+
+- **Crates actives** : `libs/rust/identity` et `libs/rust/account` seulement.
+  `billing`, `consent` (en-tête de sujet non authentifié), `audit`, `region`,
+  `platform` et `trust-risk` sont archivés sous `archive/` et ne sont plus
+  compilés.
+- **Schémas** : `identity` et `account`, chacun avec sa table de migrations.
+  Ni `billing`, ni `consent`, ni `outbox`.
+- **Pas de Transactional Outbox** : l'outbox Account n'avait aucun
+  consommateur et a été retirée (la table reste, sans migration destructive).
+  Les emails Identity sont mis en file en base et livrés par le worker.
+- **Worker** : un binaire, deux modes. `nvbes-worker serve` (Scaleway
+  Container) exécute en boucle les tâches récurrentes de `NVBES_WORKER_TASKS`
+  (`identity-emails`, `privacy-retention`) ; `nvbes-worker run <task>`
+  (Scaleway Job) exécute un lot (`migrate`, `rotate-mfa-key` ou une tâche
+  récurrente) et sort en erreur en cas d'échec. Pas de réconciliation Stripe.
+- **Vérification des jetons** : Account reçoit un `ActivityVerifier` du SDK
+  Identity, implémenté par l'API sur `TokenService::introspect`.
+- **Configuration fail-closed** : l'API valide tous les secrets Identity, les
+  clients OAuth, les proxies de confiance et les origines Account avant
+  d'écouter ; hors `development`/`test`, rien n'est généré.

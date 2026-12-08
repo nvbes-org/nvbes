@@ -3,9 +3,12 @@
 ## Autorité et périmètre
 
 Cette architecture applique la
-[direction produit V1](../product/nvbes-product-strategy.md). Elle décrit le
-socle Identity, Account, Billing, Email, Trust/Risk et Platform Operations.
-Cloud/Drive, le stockage de fichiers et les consoles Enterprise sont hors V1.
+[direction produit V1](../product/nvbes-product-strategy.md) et
+l'[ADR 0013](../adr/0013-modular-monolith-api-and-unified-worker.md). Elle
+décrit le socle actif : Identity, Account et la livraison Email. Billing,
+Trust/Risk, Region, Platform et Consent sont archivés sous `archive/` et ne
+sont plus compilés. Cloud/Drive, le stockage de fichiers et les consoles
+Enterprise sont hors V1.
 
 ## Principes
 
@@ -14,94 +17,81 @@ Cloud/Drive, le stockage de fichiers et les consoles Enterprise sont hors V1.
 - coût, sécurité, restauration et exploitation manuelle traités dès la
   conception ;
 - scale-to-zero et capacité maximale bornée ;
-- contrats versionnés pour toute interaction entre domaines ;
+- configuration fail-closed : hors `development`/`test`, aucun secret n'est
+  généré et une variable absente empêche le démarrage ;
 - automatisation ajoutée uniquement après un besoin mesuré ;
 - aucune dette structurelle connue dans le périmètre livré.
 
 ## Stack
 
-- Monolithe Modulaire Serverless Axum (`apps/api`) et Worker unifié (`apps/worker`) pour les runtimes backend (voir [ADR 0013](../adr/0013-modular-monolith-api-and-unified-worker.md)) ;
-- PostgreSQL 17 comme stockage transactionnel unique avec schémas séparés étanches (`identity`, `account`, `billing`, `consent`, `outbox`) et zéro clé étrangère directe inter-schémas ;
-- Communication in-process par Traits Rust (Ports & Adapters) pour l'introspection et les autorisations, éliminant toute boucle réseau locale ;
-- Transactional Outbox pour découpler les effets de bord asynchrones (emails, webhooks) ;
-- TypeScript pour les SDKs, clients et interfaces web hébergées (`identity-web`, `account-web`) ;
-- OpenAPI 3.0 consolidé (`utoipa`) pour les contrats d'API synchrones ;
-- Cloudflare pour DNS, TLS, WAF, edge et accès interne Zero Trust ;
-- Scaleway serverless pour compute (containers scale-to-zero, démarrage < 100ms), PostgreSQL et email (TEM) ;
+- API serverless Axum (`apps/api`) et worker unique (`apps/worker`) ;
+- PostgreSQL 17 comme stockage transactionnel unique, un schéma par domaine
+  (`identity`, `account`), chacun avec sa propre table de migrations ;
+- vérification des jetons in-process : Account reçoit un `ActivityVerifier`
+  (SDK Identity) implémenté sur `TokenService::introspect`, sans appel HTTP ;
+- emails rendus et envoyés dans le worker (`DirectEmailDelivery` : SMTP ou
+  Scaleway TEM) ;
+- TypeScript, React 19, Vite+, TanStack Router et shadcn/ui pour
+  `identity-web` et `account-web` ;
+- OpenAPI 3.0 (`utoipa`) pour les contrats d'API synchrones ;
+- Cloudflare pour DNS, TLS, WAF et hébergement statique (Pages) ;
+- Scaleway pour compute (Serverless Containers et Jobs), PostgreSQL et email
+  (TEM) ;
 - OpenTelemetry, Grafana Cloud et Sentry dans les paliers gratuits disponibles.
 
-Redis, Kafka, ClickHouse, Kubernetes, moteur de workflow et stockage produit ne
-sont pas des dépendances V1. Ils exigent un besoin et un budget démontrés.
+Redis, Kafka, ClickHouse, Kubernetes, broker, moteur de workflow et stockage
+produit ne sont pas des dépendances V1. Ils exigent un besoin et un budget
+démontrés.
 
 ## Bounded contexts
 
 ### Identity
 
-Possède authentification, credentials, sessions, récupération, MFA, step-up et
-décisions d'autorisation liées à l'identité. Identity ne possède ni profil
-produit ni abonnement.
+Possède authentification, credentials, OAuth 2.0/OIDC (Authorization Code +
+PKCE), sessions, MFA (TOTP, WebAuthn), récupération de mot de passe, DPoP et
+notifications de sécurité. Une session présentée depuis un autre environnement
+(famille de navigateur, d'OS ou préfixe réseau) exige une nouvelle connexion.
+Identity ne possède ni profil produit ni abonnement.
 
 ### Account
 
-Possède profil, préférences, cycle de vie du compte et relations d'équipe. Les
-équipes sont des primitives B2C collaboratives ; la gouvernance Enterprise est
-future.
-
-### Billing
-
-Possède catalogue, prix, abonnements, paiements, entitlements, webhooks et
-réconciliation. Le fournisseur de paiement reste derrière un port explicite.
+Possède profil, préférences, consentements légaux authentifiés et audités,
+export RGPD et clôture de compte. Les équipes et l'autorisation Billing sont
+retirées de la V1 ; les lignes d'équipe existantes restent exportées et
+effacées lors d'une demande RGPD.
 
 ### Email
 
-Possède acceptation durable, rendu, livraison, retries, suppressions et
-événements fournisseur. Email est le premier adaptateur d'un contrat de
-notification réutilisable.
-
-### Trust/Risk
-
-Possède signaux transversaux, corrélation, réputation et recommandations
-explicables. Le domaine appelant conserve la décision d'enforcement. La première
-production fonctionne en shadow mode.
-
-### Platform Operations
-
-Possède dossiers opérateur, décisions humaines, commandes, recours, registre de
-coûts et vue consolidée des audits. Il ne modifie jamais directement les bases
-des autres services et n'usurpe pas les sessions utilisateur.
+Bibliothèque (`libs/rust/email`) de commandes, gabarits et livraison. Le
+worker l'exécute en process ; l'ancien service gRPC est archivé.
 
 ## Topologie V1
 
 ```mermaid
 flowchart TD
-    subgraph Clients["Clients Externes & Web"]
-        U["Utilisateurs / Navigateurs"]
-        WebIdentity["identity-web"]
-        WebAccount["account-web"]
+    subgraph Clients["Clients"]
+        U["Navigateurs et outils OSS"]
+        WebIdentity["identity-web (Cloudflare Pages)"]
+        WebAccount["account-web (Cloudflare Pages)"]
     end
 
-    CF["Cloudflare (WAF, DNS, TLS, Zero Trust)"]
+    CF["Cloudflare (DNS, TLS, WAF)"]
 
-    subgraph ServerlessContainers["Runtimes Scaleway Serverless"]
-        subgraph API["apps/api (Monolithe HTTP Axum)"]
-            Router["Axum Router (Zéro CLI, scale-to-zero)"]
+    subgraph Scaleway["Scaleway Serverless"]
+        subgraph API["apps/api (Serverless Container, min_scale = 0)"]
+            Router["Axum Router"]
             IdentityDomain["Domaine Identity"]
             AccountDomain["Domaine Account"]
-            BillingDomain["Domaine Billing"]
-            ConsentDomain["Domaine Consent"]
         end
 
-        subgraph Worker["apps/worker (Worker Centralisé)"]
-            OutboxDispatcher["Outbox Dispatcher"]
-            EmailSender["Envoi Email (Scaleway TEM)"]
-            BillingReconciler["Réconciliation Stripe"]
-            RgpdPurge["Purge RGPD 30 jours"]
+        subgraph Worker["apps/worker"]
+            Serve["serve (Container) : identity-emails, privacy-retention"]
+            Run["run task (Job) : migrate, rotate-mfa-key"]
         end
     end
 
-    subgraph Storage["PostgreSQL 17 Unique"]
-        DB[("Bases & Schémas Étanches<br/>identity.*, account.*, billing.*, consent.*, outbox.*")]
-    end
+    DB[("PostgreSQL 17 : schémas identity, account")]
+    TEM["Scaleway TEM ou SMTP"]
 
     U --> CF
     WebIdentity --> CF
@@ -109,20 +99,26 @@ flowchart TD
     CF --> Router
     Router --> IdentityDomain
     Router --> AccountDomain
-    Router --> BillingDomain
-    Router --> ConsentDomain
-    API -->|Traits in-process & SQLx| DB
-    Worker -->|Consommation Outbox & Purges| DB
-    Worker --> ScalewayTEM["Scaleway Transactional Email"]
-    Worker --> Stripe["Stripe PSP"]
+    AccountDomain -->|"ActivityVerifier in-process"| IdentityDomain
+    API -->|SQLx| DB
+    Serve -->|SQLx| DB
+    Run -->|SQLx| DB
+    Serve --> TEM
 ```
 
-- **API Monolithique Modulaire (`apps/api`)** : un seul conteneur HTTP Axum serverless avec `min_scale = 0`, écoute directe sur `$PORT`, sans sous-commandes CLI.
-- **Worker Centralisé (`apps/worker`)** : processus asynchrone centralisant la consommation d'outbox, les purges RGPD et l'envoi d'emails.
-- chaque bounded context garde son schéma SQL logique propre (`identity.*`, `account.*`, etc.), sans clé étrangère transverse directe ;
-- staging et previews sont éphémères ;
-- les tâches ponctuelles utilisent des jobs serverless ;
-- l'empreinte mémoire globale est réduite d'environ 65%, garantissant le respect du plafond FinOps de 30 EUR TTC/mois (cible 20 EUR).
+- **API (`apps/api`)** : un seul conteneur HTTP, écoute sur `$PORT`, aucune
+  tâche de fond et aucune migration ; pool SQLx `min_connections = 0`.
+- **Worker (`apps/worker`)** : `serve` boucle sur les tâches récurrentes listées
+  dans `NVBES_WORKER_TASKS` ; `run <task>` exécute un lot pour un Scaleway Job
+  et sort en erreur en cas d'échec. Les migrations passent par
+  `run migrate` avant chaque déploiement.
+- **Secrets partagés** : `NVBES_IDENTITY_MFA_ENCRYPTION_KEY` et
+  `NVBES_IDENTITY_RATE_LIMIT_KEY` sont identiques sur l'API et le worker.
+- **CORS** : aucune couche globale ; Identity autorise les origines des clients
+  enregistrés, Account ses origines navigateur configurées.
+- **IP client** : seuls les pairs de `NVBES_TRUSTED_PROXY_CIDRS` peuvent fournir
+  `X-Forwarded-For` ; le saut non approuvé le plus proche fait foi.
+- staging et previews sont éphémères.
 
 ## Capacités partagées
 
@@ -130,14 +126,13 @@ Restent des bibliothèques, modules ou contrats tant qu'une extraction n'est pas
 justifiée :
 
 - audit append-only ;
-- idempotence, outbox, jobs, retries et dead-letter ;
-- auth interservices ;
+- idempotence, jobs bornés et retries ;
 - propagation des identifiants de corrélation ;
 - erreurs, traces et métriques ;
 - quotas, unités de coût et budget FinOps ;
 - feature flags et kill switches ;
 - rate limiting ;
-- contrats de notification ;
+- commandes et gabarits d'email ;
 - SDK générés depuis les contrats.
 
 Une capacité devient un service seulement si des mesures démontrent un cycle de
@@ -146,11 +141,13 @@ plusieurs consommateurs réseau stables ou une contention réelle.
 
 ## Communications
 
-Les appels synchrones utilisent HTTP ou gRPC versionné avec timeout, politique
-de retry et mode dégradé explicites. Un timeout ne vaut jamais succès.
+Les domaines communiquent in-process par traits Rust, sans appel réseau
+interne. Les appels sortants (fournisseur email) ont un timeout explicite ; un
+timeout ne vaut jamais succès.
 
-Les événements V1 utilisent une outbox PostgreSQL durable, idempotente et
-rejouable. Aucun broker permanent n'est ajouté sans volume ou isolation mesuré.
+Le travail asynchrone repose sur des files PostgreSQL consommées par le worker
+(`identity-emails`, `privacy-retention`). Aucun broker permanent n'est ajouté
+sans volume ou isolation mesuré.
 
 ## Administration et sécurité
 
@@ -163,8 +160,8 @@ rejouable. Aucun broker permanent n'est ajouté sans volume ou isolation mesuré
 - une action destructive est différée et annulable lorsqu'elle peut l'être ;
 - les demandes rares sont traitées manuellement et auditées.
 
-Les rôles futurs de support, risque, billing et sécurité restent distincts dans
-le modèle, même s'ils ne sont pas attribués en V1.
+Les rôles futurs de support, risque et sécurité restent distincts dans le
+modèle, même s'ils ne sont pas attribués en V1.
 
 ## FinOps et modes dégradés
 
@@ -175,14 +172,14 @@ prévision à 30 jours, traitements essentiels et mode économique dégradé.
 - 25 EUR : désactiver les traitements non essentiels ;
 - 28 EUR : geler la création de nouvelles charges ;
 - 30 EUR : conserver uniquement les parcours essentiels à l'intégrité des
-  comptes et paiements existants.
+  comptes existants.
 
 Les factures et estimations TTC vérifiées manuellement sont l'autorité jusqu'à
 la livraison d'une collecte automatique réellement fiable et gratuite.
 
 ## Résilience et données
 
-- migrations versionnées et protégées ;
+- migrations versionnées, appliquées uniquement par `nvbes-worker run migrate` ;
 - sauvegardes chiffrées et restauration démontrée ;
 - RPO initial inférieur ou égal à 24 heures ;
 - RTO initial inférieur ou égal à 8 heures ;
@@ -194,10 +191,9 @@ Ces objectifs supposent une intervention manuelle et ne constituent pas un SLA.
 
 ## Gate d'extraction d'un produit
 
-Le socle est validé lorsqu'un compte synthétique traverse Identity et Account,
-qu'Email livre et trace ses messages, que Billing réconcilie un parcours de test,
-que Trust/Risk produit une recommandation shadow, que Platform Operations traite
-un dossier sûr, que la restauration est démontrée et que les coûts restent sous
-les deux gates.
+Le socle est validé lorsqu'un compte synthétique traverse Identity et Account
+(inscription, Authorization Code + PKCE, consentement, profil), que le worker
+livre et trace ses emails, qu'un export et une clôture RGPD aboutissent, que la
+restauration est démontrée et que les coûts restent sous les deux gates.
 
 La connexion du premier produit nécessite ensuite une conception séparée.

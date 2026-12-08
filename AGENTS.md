@@ -284,9 +284,9 @@ Ces règles sont vérifiées localement avant commit (`pnpm check:upstream-rules
 pnpm dev              # API (8080) + Worker (8081)
 pnpm dev:api          # API Monolithe Modulaire en isolation
 pnpm dev:worker       # Worker en isolation (`run migrate` puis `serve`)
-pnpm dev:identity-web # Interface Identity hébergée (port 3000)
-pnpm dev:account-web  # Interface Account (port 3001)
-pnpm dev:infra        # Infrastructure locale (PostgreSQL, Valkey, Mailpit)
+pnpm dev:identity-web # Interface Identity hébergée (port 4200)
+pnpm dev:account-web  # Interface Account (port 4201)
+pnpm dev:infra        # Infrastructure locale (PostgreSQL, Mailpit, SeaweedFS)
 
 # Vérifications & Tests
 pnpm check            # Suite complète (structure, limites, boundaries, secrets, finops, web, api)
@@ -313,10 +313,9 @@ pnpm nx affected -t check # Vérifie uniquement les projets affectés
 - **Ports locaux standardisés** :
   - `8080` : API Monolithe Modulaire
   - `8081` : Worker unifié d'arrière-plan
-  - `3000` : Identity Web
-  - `3001` : Account Web
+  - `4200` : Identity Web
+  - `4201` : Account Web
   - `5432` : PostgreSQL
-  - `6379` : Valkey / Redis
   - `8025` / `1025` : Mailpit (UI web / SMTP local)
 - **Multi-schémas PostgreSQL** : chaque domaine migre dans son schéma (`identity`, `account`) via `nvbes-worker run migrate` ; l'API et le worker résolvent les tables par `search_path = identity, account, public`. L'API ne migre jamais.
 - **Secrets partagés** : `NVBES_IDENTITY_MFA_ENCRYPTION_KEY` et `NVBES_IDENTITY_RATE_LIMIT_KEY` doivent être identiques sur toutes les instances API et le worker ; hors `development`/`test`, aucun secret n'est généré et l'absence d'une variable empêche le démarrage.
