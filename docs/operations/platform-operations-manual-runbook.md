@@ -14,7 +14,9 @@ Ce runbook applique la
 
 - tout traitement est manuel tant qu'une automatisation conforme aux exigences
   et au budget global de 30 EUR TTC n'est pas démontrée ;
-- Trust/Risk recommande en shadow mode, le domaine propriétaire décide ;
+- aucun moteur Trust/Risk en V1 : le domaine propriétaire décide à partir de
+  ses propres contrôles (rate limiting, re-connexion sur changement
+  d'environnement) ;
 - aucune usurpation complète de session utilisateur ;
 - aucune action sensible sans motif, preuve minimale et audit ;
 - préférer une mesure temporaire, réversible et expirante ;
@@ -128,7 +130,7 @@ l'autorité jusqu'à livraison d'un rapprochement automatique fiable et gratuit.
 3. Mettre à jour `NVBES_IDENTITY_TOKEN_PRIVATE_KEY_PEM` et
    `NVBES_IDENTITY_TOKEN_PUBLIC_KEY_PEM`.
 4. Mettre à jour la clé publique et le `TOKEN_KEY_ID` sur les Resource Servers
-   (`account-service`, etc.).
+   externes ; Account vérifie les jetons in-process dans l'API.
 5. Vérifier que `GET /.well-known/jwks.json` expose la nouvelle clé et que les
    nouveaux access tokens sont acceptés.
 
@@ -199,6 +201,6 @@ Les producteurs produit, comptes invités et trafic public restent fermés.
 ## Ajout futur d'opérateurs
 
 Le modèle prépare des permissions distinctes `support_agent`, `risk_reviewer`,
-`billing_operator` et `security_admin`. Aucun nouveau rôle n'est attribué sans
+et `security_admin`. Aucun nouveau rôle n'est attribué sans
 moindre privilège, MFA, séparation lecture/action et audit. Le compte
 `platform_owner` ne doit jamais être partagé.

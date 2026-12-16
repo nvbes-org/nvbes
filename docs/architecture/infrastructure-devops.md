@@ -18,14 +18,14 @@ Principe:
 
 Composants publics:
 
-- Routes publiques strictement nécessaires d'Identity, Account, Billing, Email
-  et Trust/Risk via Cloudflare.
-- Assets statiques éventuels via Cloudflare/CDN.
+- Routes publiques strictement nécessaires de l'API (Identity et Account) via
+  Cloudflare.
+- `identity-web` et `account-web` en statique sur Cloudflare Pages.
 
 Composants prives:
 
 - PostgreSQL.
-- Workers.
+- Worker (`apps/worker`), sans route publique hors sondes de santé.
 - Interfaces admin internes.
 - Jobs et consoles d'exploitation.
 - Monitoring interne si expose via dashboard.
@@ -35,7 +35,7 @@ Regles reseau:
 - PostgreSQL n'est jamais expose publiquement.
 - L'API accede a PostgreSQL via reseau prive ou allowlist stricte.
 - Les workers accedent a PostgreSQL via reseau prive ou allowlist stricte.
-- Les flux sortants vers providers externes sont documentes: billing, email, monitoring, anti-malware.
+- Les flux sortants vers providers externes sont documentes: email (Scaleway TEM ou SMTP), monitoring.
 - Les security groups/firewalls autorisent seulement les ports necessaires.
 - L'acces admin passe par Cloudflare Zero Trust ou mecanisme equivalent.
 - Les IP d'administration sont limitees quand le fournisseur le permet.
@@ -229,7 +229,7 @@ Alertes critiques:
 - Upload failures eleves.
 - Download failures eleves.
 - Workers bloques ou queue en croissance.
-- Jobs RGPD ou billing en echec.
+- Tâches worker `identity-emails` ou `privacy-retention` en echec.
 - PostgreSQL indisponible ou proche saturation.
 - Object Storage inaccessible.
 - Backup echoue.
@@ -248,7 +248,6 @@ Dashboards V1:
 - Workers/jobs.
 - PostgreSQL.
 - Object Storage.
-- Billing webhooks.
 - Security events.
 - FinOps: couts par environnement, plan et workspace.
 - Product analytics: activation, conversion, retention et usage coeur.
@@ -317,9 +316,13 @@ Exigences:
 
 ## Workers et Jobs
 
-Les jobs V1 utilisent une outbox PostgreSQL versionnée, idempotente et rejouable.
-Une queue dédiée reste hors périmètre tant qu'un volume ou un besoin
-d'isolation mesuré ne la justifie pas.
+Toutes les tâches de fond V1 passent par le binaire unique `apps/worker` :
+`serve` (Scaleway Container) boucle sur `identity-emails` (15 s) et
+`privacy-retention` (300 s) ; `run <task>` (Scaleway Job) exécute un lot,
+dont `migrate` avant chaque déploiement et `rotate-mfa-key` après un
+changement de clé. Le travail en attente vit dans des tables PostgreSQL ; une
+queue ou un broker dédié reste hors périmètre tant qu'un volume ou un besoin
+d'isolation mesuré ne le justifie pas. L'API n'exécute aucune tâche de fond.
 
 - Jobs idempotents.
 - Retries limites.
@@ -329,7 +332,7 @@ d'isolation mesuré ne la justifie pas.
 - Statuts clairs: pending, running, succeeded, failed, dead-letter.
 - Dead-letter persistante et inspectable.
 - Reprise apres crash.
-- Priorites pour jobs critiques: billing, RGPD, quotas.
+- Priorites pour jobs critiques: emails de sécurité, RGPD.
 - Monitoring queue depth et taux d'echec.
 - Alertes sur jobs critiques en echec.
 - Journalisation des tentatives et erreurs.
@@ -339,14 +342,14 @@ d'isolation mesuré ne la justifie pas.
 Severites:
 
 - SEV1: indisponibilite majeure, fuite de donnees, bucket public, corruption ou perte de donnees.
-- SEV2: degradation importante, uploads/downloads massivement affectes, billing incorrect.
+- SEV2: degradation importante, connexion OAuth ou livraison des emails de sécurité affectée.
 - SEV3: degradation partielle ou bug sans impact donnees critique.
 
 Exigences:
 
 - Canal d'alerte interne defini.
 - Owner d'incident designe.
-- Runbooks pour API down, DB down, Object Storage down, bucket public, billing webhook failure, job RGPD failure.
+- Runbooks pour API down, DB down, worker bloqué, job RGPD failure.
 - Criteres de rollback documentes.
 - Communication client preparee pour incidents SEV1/SEV2.
 - Preservation des logs pendant incident.

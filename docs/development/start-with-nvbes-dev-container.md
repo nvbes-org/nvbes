@@ -4,7 +4,7 @@ This Dev Container gives you the full Nvbes local stack without installing the p
 
 ## First Start
 
-Start the complete development stack, including its local infrastructure:
+Start local infrastructure, run migrations, then the API and the worker:
 
 ```bash
 pnpm dev
@@ -13,11 +13,10 @@ pnpm dev
 ## Useful Commands
 
 ```bash
-pnpm dev:email-worker
-pnpm dev:trust-risk-service
-pnpm dev:identity-service
-pnpm dev:account-service
-pnpm dev:billing-service
+pnpm dev:api
+pnpm dev:worker
+pnpm dev:identity-web
+pnpm dev:account-web
 pnpm check
 pnpm test
 pnpm verify
@@ -25,12 +24,11 @@ pnpm verify
 
 ## Local URLs
 
-- Email HTTP/gRPC: http://localhost:3040
-- Trust/Risk HTTP/gRPC: http://localhost:3050
-- Identity: http://localhost:3060
-- Account: http://localhost:3070
-- Billing: http://localhost:3080
+- API: http://localhost:8080
+- Worker health: http://localhost:8081/health/ready
+- Identity web: http://localhost:4200
+- Account web: http://localhost:4201
 - Mailpit: http://localhost:8025
-- Grafana: http://localhost:13000
+- Grafana: http://localhost:3000 (`pnpm dev:infra:obs`)
 
 For the full setup notes, see `docs/development/devcontainer.md`.
